@@ -336,7 +336,6 @@
     "repo_id": "copr:copr.fedorainfracloud.org:aahsnr-work:applications",
     "priority": 1,
     "copr_packages": [
-      "antigravity-cli",
       "appflowy",
       "bees",
       "bitwarden",

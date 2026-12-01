@@ -646,6 +646,7 @@ verify_applications() {
     verify_application_crypto
     require_rpms_from_json "applications" "copr_packages"
     require_rpms_from_json "applications" "fedora_packages"
+    require_rpms_from_repo 'fedora,updates' emacs-pgtk
     local ghostty_repo_id ghostty_package
     ghostty_repo_id=$(jq -er '.ghostty.repo_id' "$PACKAGES_JSON")
     ghostty_package=$(jq -er '.ghostty.package' "$PACKAGES_JSON")

@@ -116,6 +116,17 @@ else
     not_ok "BlueZ must be installed and verified from Fedora repos"
 fi
 
+if jq -e '
+    (.applications.fedora_packages | index("emacs-pgtk")) != null
+    and (.applications.copr_packages | index("emacs-pgtk")) == null
+' "$repo_root/packages.json" >/dev/null && \
+   grep -Fq 'require_rpms_from_repo '\''fedora,updates'\'' emacs-pgtk' \
+       "$repo_root/build_files/finalization/verify"; then
+    ok "Emacs PGTK is installed and verified from Fedora repos"
+else
+    not_ok "Emacs PGTK must be installed and verified from Fedora repos"
+fi
+
 if ! grep -Eiq 'vscodium|codium' \
     "$repo_root/packages.json" \
     "$repo_root/build_files/packages/install-applications" \

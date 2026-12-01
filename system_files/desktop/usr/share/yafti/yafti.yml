@@ -27,11 +27,6 @@ screens:
         description: "Command-line tools for interfacing with the Android operating system — installed using Brew."
         default: false
         script: 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)" && brew install --cask android-platform-tools'
-      - id: "antigravity-linux"
-        title: "Antigravity"
-        description: "AI-powered IDE from Google — installed using Brew."
-        default: false
-        script: 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)" && brew trust ublue-os/tap && brew tap ublue-os/tap && brew install --cask antigravity-linux'
       - id: "bazzite-cli"
         title: "Bazzite CLI"
         description: "Setup a Bluefin-style command-line interface (CLI) experience with various utilities."

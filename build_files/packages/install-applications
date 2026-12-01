@@ -100,6 +100,12 @@ mapfile -t FEDORA_PACKAGES < <(jq -r '."applications".fedora_packages[]' "$PACKA
 
 echo "Installing Fedora repository packages..."
 dnf5 -y install "${COMMON_INSTALL_OPTS[@]}" "${FEDORA_PACKAGES[@]}"
+emacs_repo=$(dnf5 repoquery --installed --qf '%{from_repo}' emacs-pgtk)
+if [[ ",$emacs_repo," != *",fedora,"* && ",$emacs_repo," != *",updates,"* ]]; then
+    dnf5 --setopt=install_weak_deps=False --setopt='*.skip_if_unavailable=False' \
+        -y remove emacs-pgtk
+    dnf5 -y install "${COMMON_INSTALL_OPTS[@]}" --from-repo=fedora,updates emacs-pgtk
+fi
 rpm -q "${FEDORA_PACKAGES[@]}"
 
 # -----------------------------------------------------------------------------
