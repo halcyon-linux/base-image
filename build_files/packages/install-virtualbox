@@ -60,7 +60,9 @@ echo "Installing VirtualBox packages from RPM Fusion Free..."
 dnf5 -y install \
     --setopt=install_weak_deps=False \
     --setopt='*.skip_if_unavailable=False' \
-    "${vbox_packages[@]}"
+    "${vbox_packages[@]}" \
+    redhat-rpm-config \
+    kernel-rpm-macros
 
 rpm -q "${vbox_packages[@]}"
 
@@ -77,11 +79,32 @@ if [[ -z "$qualified_kernel" ]]; then
     exit 1
 fi
 
+# Prepare container paths for unprivileged akmodsbuild (user: akmods).
+# Containerfile mounts /tmp as tmpfs and /var/cache as a build cache, which can
+# leave /tmp, /var/tmp, or /var/cache/akmods with root-only permissions.
+mkdir -p /var/tmp /var/lib/alternatives
+chmod 1777 /tmp /var/tmp
+if ! id akmods >/dev/null 2>&1; then
+    systemd-sysusers
+fi
+install -d -o akmods -g akmods -m 0755 /var/cache/akmods
+
 echo "Building VirtualBox kernel modules for ${qualified_kernel}..."
-akmods --force --kernels "$qualified_kernel" --kmod VirtualBox
+(cd /tmp && akmods --force --kernels "$qualified_kernel" --kmod VirtualBox)
 depmod -a "$qualified_kernel"
 
-if ! find "/usr/lib/modules/${qualified_kernel}" -name 'vboxdrv.ko*' -print -quit | grep -q .; then
-    echo "ERROR: vboxdrv kernel module missing after akmods build for ${qualified_kernel}" >&2
+missing_modules=()
+for mod in vboxdrv vboxnetadp vboxnetflt; do
+    if ! find "/usr/lib/modules/${qualified_kernel}" -name "${mod}.ko*" -print -quit | grep -q .; then
+        missing_modules+=("$mod")
+    fi
+done
+
+if ((${#missing_modules[@]} > 0)); then
+    echo "ERROR: VirtualBox kernel module(s) missing after akmods build for ${qualified_kernel}: ${missing_modules[*]}" >&2
+    if [[ -d /var/cache/akmods/VirtualBox ]]; then
+        echo "=== /var/cache/akmods/VirtualBox/*.log ===" >&2
+        find /var/cache/akmods/VirtualBox -maxdepth 1 -name '*.log' -print -exec cat {} \; >&2 || true
+    fi
     exit 1
 fi
