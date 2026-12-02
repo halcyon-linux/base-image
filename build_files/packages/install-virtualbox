@@ -90,7 +90,47 @@ fi
 install -d -o akmods -g akmods -m 0755 /var/cache/akmods
 
 echo "Building VirtualBox kernel modules for ${qualified_kernel}..."
-(cd /tmp && akmods --force --kernels "$qualified_kernel" --kmod VirtualBox)
+# Call akmodsbuild directly via setpriv instead of akmods/runuser: runuser opens
+# a PAM session (pam_limits/pam_keyinit), which fails with "cannot open session:
+# Permission denied" inside unprivileged container builds.
+akmod_work="$(mktemp -d -p /tmp akmods-vbox.XXXXXXXX)"
+akmod_out="${akmod_work}/results"
+akmod_log="${akmod_work}/akmodsbuild.log"
+mkdir -p "$akmod_out"
+chown -R akmods:akmods "$akmod_work"
+
+if ! (cd /tmp && setpriv --reuid=akmods --regid=akmods --init-groups --reset-env -- \
+    /usr/sbin/akmodsbuild \
+    --kernels "$qualified_kernel" \
+    --outputdir "$akmod_out" \
+    --logfile "$akmod_log" \
+    /usr/src/akmods/VirtualBox-kmod.latest); then
+    echo "ERROR: akmodsbuild failed for VirtualBox-kmod (${qualified_kernel})" >&2
+    if [[ -f "$akmod_log" ]]; then
+        echo "=== ${akmod_log} ===" >&2
+        cat "$akmod_log" >&2
+    fi
+    exit 1
+fi
+
+shopt -s nullglob
+kmod_rpms=("${akmod_out}"/kmod-VirtualBox-*.rpm)
+shopt -u nullglob
+if ((${#kmod_rpms[@]} == 0)); then
+    echo "ERROR: akmodsbuild produced no kmod-VirtualBox RPMs in ${akmod_out}" >&2
+    if [[ -f "$akmod_log" ]]; then
+        echo "=== ${akmod_log} ===" >&2
+        cat "$akmod_log" >&2
+    fi
+    exit 1
+fi
+
+echo "Installing built VirtualBox kmod RPM(s): ${kmod_rpms[*]}"
+dnf5 -y install \
+    --disablerepo='*' \
+    --setopt=install_weak_deps=False \
+    "${kmod_rpms[@]}"
+rm -rf "$akmod_work"
 depmod -a "$qualified_kernel"
 
 missing_modules=()
@@ -102,9 +142,5 @@ done
 
 if ((${#missing_modules[@]} > 0)); then
     echo "ERROR: VirtualBox kernel module(s) missing after akmods build for ${qualified_kernel}: ${missing_modules[*]}" >&2
-    if [[ -d /var/cache/akmods/VirtualBox ]]; then
-        echo "=== /var/cache/akmods/VirtualBox/*.log ===" >&2
-        find /var/cache/akmods/VirtualBox -maxdepth 1 -name '*.log' -print -exec cat {} \; >&2 || true
-    fi
     exit 1
 fi
