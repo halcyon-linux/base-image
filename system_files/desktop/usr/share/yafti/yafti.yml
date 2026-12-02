@@ -290,6 +290,17 @@ screens:
           - id: "disable"
             label: "Remove Virtual Headphone Surround"
             script: 'ujust setup-virtual-surround disable; status=$?; echo; echo "Press Enter to close..."; read -r _; exit $status'
+      - id: "virtualization"
+        title: "Setup virtualization"
+        description: "Manage host virtualization support for virt-manager."
+        default: false
+        options:
+          - id: "virt-on"
+            label: "Enable Virtualization Support"
+            script: 'ujust setup-virtualization virt-on; status=$?; echo; echo "Press Enter to close..."; read -r _; exit $status'
+          - id: "virt-off"
+            label: "Disable Virtualization Support"
+            script: 'ujust setup-virtualization virt-off; status=$?; echo; echo "Press Enter to close..."; read -r _; exit $status'
       - id: "automounting"
         title: "Toggle automatically mounting disks"
         description: "Manage automounting of labeled btrfs/ext4 partitions under «/run/media/system»."

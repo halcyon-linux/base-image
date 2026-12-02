@@ -186,6 +186,15 @@ RUN --mount=type=cache,dst=/var/cache \
     /ctx/finalization/verify applications && \
     /ctx/shared/cleanup
 
+# Install VirtualBox host hypervisor and compile kernel modules against the OGC kernel.
+RUN --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/packages/install-virtualbox && \
+    /ctx/finalization/verify virtualbox && \
+    /ctx/shared/cleanup
+
 # Install TeX Live distribution packages.
 RUN --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \

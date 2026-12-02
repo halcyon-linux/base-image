@@ -7,7 +7,7 @@ set -Eeuo pipefail
 
 group="${1:-}"
 case "$group" in
-brew | kernel | repos | cli-tools | utils | removals | common-packages | gaming | fonts | base-pkgs | hyprpm | applications | texlive | nix | picker | media | desktop-integration | justfiles | services | grub | integration-files | image-info | initramfs | finalize | nvidia-config | nvidia | system-policy | nvidia-finalize | security | security-hardening | packages | final) ;;
+brew | kernel | repos | cli-tools | utils | removals | common-packages | gaming | fonts | base-pkgs | hyprpm | applications | virtualbox | texlive | nix | picker | media | desktop-integration | justfiles | services | grub | integration-files | image-info | initramfs | finalize | nvidia-config | nvidia | system-policy | nvidia-finalize | security | security-hardening | packages | final) ;;
 *)
     printf 'Usage: %s <stage>\n' "$0" >&2
     exit 2
@@ -668,6 +668,7 @@ verify_applications() {
 
     require_repos_disabled \
         'copr:copr.fedorainfracloud.org:aahsnr-work:applications' \
+        'antigravity' \
         'code' \
         'brave-browser' \
         'google-chrome' \
@@ -685,6 +686,8 @@ verify_applications() {
 
     local app_bin
     for app_bin in \
+        /usr/bin/antigravity \
+        /usr/bin/antigravity-ide \
         /usr/bin/code \
         /usr/bin/brave-browser \
         /usr/bin/google-chrome \
@@ -713,6 +716,30 @@ verify_applications() {
     fi
 
     verify_applications_source
+}
+
+verify_virtualbox() {
+    require_rpms_from_json "virtualbox" "packages"
+    require_rpms virtualbox-guest-additions
+
+    require_repos_disabled \
+        'rpmfusion-free' \
+        'rpmfusion-free-updates'
+
+    local vbox_bin
+    for vbox_bin in /usr/bin/VirtualBox /usr/bin/VBoxManage; do
+        if [[ -x "$vbox_bin" ]]; then
+            pass "VirtualBox binary present and executable: $vbox_bin"
+        else
+            fail "VirtualBox binary missing or not executable: $vbox_bin"
+        fi
+    done
+
+    if [[ -n "$(find /usr/lib/modules -name 'vboxdrv.ko*' -print -quit 2>/dev/null)" ]]; then
+        pass "VirtualBox kernel module present: vboxdrv"
+    else
+        fail "VirtualBox kernel module missing: vboxdrv"
+    fi
 }
 
 verify_texlive() {
@@ -933,7 +960,7 @@ verify_services() {
     local svc
     for svc in \
         brew-setup.service input-remapper.service uupd.timer hardware-setup.service \
-        dev-hugepages1G.mount \
+        dev-hugepages1G.mount libvirtd.service \
         greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
         cardwired.service \
         sddm.service cups.service bpftune.service tuned.service fstrim.timer \
@@ -1767,6 +1794,9 @@ verify_final() {
         'copr:copr.fedorainfracloud.org:aahsnr-work:base-pkgs' \
         'copr:copr.fedorainfracloud.org:lionheartp:Hyprland' \
         'copr:copr.fedorainfracloud.org:aahsnr-work:applications' \
+        'antigravity' \
+        'rpmfusion-free' \
+        'rpmfusion-free-updates' \
         'code' \
         'brave-browser' \
         'google-chrome' \
@@ -1801,21 +1831,19 @@ verify_final() {
 
     forbid_inherited_fonts
 
-    # Cockpit, the VM host stack, VM guest agents, and cross-arch emulation were
-    # removed on purpose (no web admin console, no VM host stack, no guest
-    # tooling, no GPU-passthrough tooling). virtiofsd is the exception: VM and
-    # podman machine file sharing needs it, so it must stay installed while the
-    # rest of the stack is forbidden.
+    # Cockpit, non-VirtualBox VM guest agents, and cross-arch emulation remain removed.
     forbid_rpms \
         cockpit-bridge cockpit-ws cockpit-files cockpit-networkmanager cockpit-podman \
         cockpit-selinux cockpit-storaged cockpit-system \
-        libvirt-daemon libvirt-daemon-kvm libvirt-daemon-config-network \
-        libvirt-daemon-config-nwfilter virt-manager virt-install \
-        edk2-ovmf ls-iommu qemu-kvm \
-        open-vm-tools open-vm-tools-desktop virtualbox-guest-additions \
+        open-vm-tools open-vm-tools-desktop \
         qemu-guest-agent qemu-user-static-aarch64
 
-    require_rpms virtiofsd
+    require_rpms \
+        libvirt-daemon libvirt-daemon-kvm libvirt-daemon-config-network \
+        libvirt-daemon-config-nwfilter virt-manager virt-install \
+        edk2-ovmf ls-iommu virtiofsd \
+        VirtualBox VirtualBox-server akmod-VirtualBox virtualbox-guest-additions \
+        antigravity antigravity-ide
 
     # Device-specific trim: kernel modules for absent hardware must not reappear.
     forbid_rpms \
@@ -1946,6 +1974,12 @@ verify_final() {
         fail "required extra kmod missing: nct6687d"
     fi
 
+    if [[ -n "$(find /usr/lib/modules -name 'vboxdrv.ko*' -print -quit 2>/dev/null)" ]]; then
+        pass "VirtualBox kmod present: vboxdrv"
+    else
+        fail "required VirtualBox kmod missing: vboxdrv"
+    fi
+
     # The graphics stack must survive the whole build: Mesa (Fedora's is
     # excluded) must still be one build, next to the NVIDIA
     # driver in the published image.
@@ -1964,7 +1998,9 @@ verify_final() {
         /usr/bin/ublue-motd /usr/bin/uupd-update /usr/bin/dlss-swapper \
         /usr/bin/bazaar /usr/bin/uupd /usr/bin/fastfetch /usr/bin/btop \
         /usr/bin/input-remapper-control /usr/bin/snapper /usr/bin/btrfs-assistant \
+        /usr/bin/virt-manager /usr/bin/VirtualBox /usr/bin/VBoxManage \
         /usr/bin/chezmoi /usr/bin/flatpak /usr/bin/sddm \
+        /usr/bin/antigravity /usr/bin/antigravity-ide \
         /usr/bin/code /usr/bin/brave-browser \
         /usr/bin/google-chrome \
         /usr/bin/firefox /usr/bin/microsoft-edge /usr/bin/vivaldi \
@@ -1997,6 +2033,9 @@ verify_final() {
         /usr/lib/systemd/system/nix-daemon.service \
         /usr/lib/systemd/system/nix-daemon.socket \
         /usr/lib/tmpfiles.d/nix.conf \
+        /usr/lib/tmpfiles.d/bazzite-libvirt.conf \
+        /usr/lib/dracut/dracut.conf.d/80-vfio.conf \
+        /usr/lib/modules-load.d/virtualbox.conf \
         /etc/profile.d/00-nix-resolve-home-env.sh \
         /etc/nix/nix.conf \
         /usr/lib/systemd/user/user-setup.service \
@@ -2016,8 +2055,6 @@ verify_final() {
         /usr/lib/systemd/system/bazzite-libvirtd-setup.service \
         /usr/lib/systemd/system/cockpit.service \
         /usr/share/containers/systemd/cockpit-container.container \
-        /usr/lib/tmpfiles.d/bazzite-libvirt.conf \
-        /usr/lib/dracut/dracut.conf.d/80-vfio.conf \
         /usr/lib/systemd/system/force-wol.service \
         /usr/lib/systemd/system/incus-workaround.service \
         /usr/lib/systemd/system/greetd.service \
@@ -2269,6 +2306,7 @@ fonts) verify_fonts ;;
 base-pkgs) verify_base_pkgs ;;
 hyprpm) verify_hyprpm ;;
 applications) verify_applications ;;
+virtualbox) verify_virtualbox ;;
 texlive) verify_texlive ;;
 nix) verify_nix ;;
 picker) verify_picker ;;

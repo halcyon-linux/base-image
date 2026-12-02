@@ -50,7 +50,7 @@ else
     not_ok "packages.json syntax error"
 fi
 
-for section in applications base-pkgs cli-tools common-packages fonts gaming ghostty kernel nix noctalia nono-cli security texlive utils; do
+for section in applications base-pkgs cli-tools common-packages fonts gaming ghostty kernel nix noctalia nono-cli security texlive utils virtualbox; do
     if jq -e --arg s "$section" 'has($s)' "$repo_root/packages.json" >/dev/null 2>&1; then
         ok "packages.json section exists: $section"
     else
@@ -82,6 +82,40 @@ if jq -e '."common-packages".packages | index("virtiofsd")' "$repo_root/packages
     ok "virtiofsd is installed from common-packages"
 else
     not_ok "common-packages must install virtiofsd"
+fi
+
+if jq -e '
+    ."common-packages".packages as $common
+    | ($common | index("edk2-ovmf") != null)
+      and ($common | index("libvirt-daemon") != null)
+      and ($common | index("libvirt-daemon-kvm") != null)
+      and ($common | index("libvirt-daemon-config-network") != null)
+      and ($common | index("libvirt-daemon-config-nwfilter") != null)
+      and ($common | index("ls-iommu") != null)
+      and ($common | index("virt-install") != null)
+      and ($common | index("virt-manager") != null)
+      and ($common | index("virtualbox-guest-additions") != null)
+      and (.virtualbox.packages | index("VirtualBox") != null)
+      and (.virtualbox.packages | index("VirtualBox-server") != null)
+      and (.virtualbox.packages | index("akmod-VirtualBox") != null)
+      and ((.virtualbox.gpg_fingerprints // []) | length > 0)
+' "$repo_root/packages.json" >/dev/null; then
+    ok "virtualization and VirtualBox packages are configured with pinned GPG fingerprints"
+else
+    not_ok "virtualization or VirtualBox package metadata is incomplete"
+fi
+
+if jq -e '
+    [.applications.external_repos[] | select(.id == "antigravity")] as $ag
+    | ($ag | length == 1)
+      and ($ag[0].baseurl == "https://rpm.x3m.industries/rpm/")
+      and (($ag[0].gpg_fingerprints // []) | length > 0)
+      and ($ag[0].packages | index("antigravity") != null)
+      and ($ag[0].packages | index("antigravity-ide") != null)
+' "$repo_root/packages.json" >/dev/null; then
+    ok "antigravity and antigravity-ide are configured via x3m-industries RPM repo"
+else
+    not_ok "antigravity external repo metadata is missing or incomplete"
 fi
 
 if jq -e '

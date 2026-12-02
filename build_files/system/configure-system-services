@@ -8,6 +8,7 @@ system_services=(
     uupd.timer
     hardware-setup.service
     dev-hugepages1G.mount
+    libvirtd.service
     greenboot-healthcheck.service
     greenboot-set-rollback-trigger.service
     cardwired.service

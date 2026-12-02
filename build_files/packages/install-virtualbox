@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+
+# Install VirtualBox host packages and compile VirtualBox kernel modules against
+# the installed OGC kernel via RPM Fusion Free, then disable the RPM Fusion repos.
+
+set -Eeuo pipefail
+
+PACKAGES_JSON="/ctx/packages.json"
+if [[ ! -f "$PACKAGES_JSON" ]]; then
+    echo "ERROR: packages.json not found at $PACKAGES_JSON" >&2
+    exit 1
+fi
+
+declare -a ENABLED_REPOS=()
+
+cleanup_repos() {
+    local status=$?
+    trap - EXIT
+    for r in "${ENABLED_REPOS[@]}"; do
+        echo "Disabling repository: $r"
+        dnf5 -y config-manager setopt "${r}.enabled=0" 2>/dev/null || true
+        if [[ -f "/etc/yum.repos.d/${r}.repo" ]]; then
+            sed -i 's/^enabled\s*=.*/enabled=0/' "/etc/yum.repos.d/${r}.repo"
+        fi
+    done
+    exit "$status"
+}
+trap cleanup_repos EXIT
+
+vbox_gpgkey=$(jq -er '.virtualbox.gpgkey' "$PACKAGES_JSON")
+mapfile -t vbox_fingerprints < <(jq -er '.virtualbox.gpg_fingerprints[]' "$PACKAGES_JSON")
+mapfile -t vbox_packages < <(jq -er '.virtualbox.packages[]' "$PACKAGES_JSON")
+repo_count=$(jq -er '.virtualbox.repos | length' "$PACKAGES_JSON")
+
+repo_keyfile=$(mktemp)
+curl --proto =https --proto-redir =https --fail --retry 3 --retry-delay 2 --retry-max-time 60 \
+    -sSL -o "$repo_keyfile" "$vbox_gpgkey"
+/ctx/shared/check-gpg-fingerprints "$repo_keyfile" "${vbox_fingerprints[@]}"
+rpm --import "$repo_keyfile"
+rm -f "$repo_keyfile"
+
+for ((i = 0; i < repo_count; i++)); do
+    repo_id=$(jq -er ".virtualbox.repos[$i].id" "$PACKAGES_JSON")
+    repo_name=$(jq -er ".virtualbox.repos[$i].name" "$PACKAGES_JSON")
+    repo_baseurl=$(jq -er ".virtualbox.repos[$i].baseurl" "$PACKAGES_JSON")
+
+    echo "Configuring ${repo_name} repository..."
+    cat <<EOF >"/etc/yum.repos.d/${repo_id}.repo"
+[${repo_id}]
+name=${repo_name}
+baseurl=${repo_baseurl}
+enabled=1
+gpgcheck=1
+gpgkey=${vbox_gpgkey}
+EOF
+    ENABLED_REPOS+=("$repo_id")
+done
+
+echo "Installing VirtualBox packages from RPM Fusion Free..."
+dnf5 -y install \
+    --setopt=install_weak_deps=False \
+    --setopt='*.skip_if_unavailable=False' \
+    "${vbox_packages[@]}"
+
+rpm -q "${vbox_packages[@]}"
+
+for r in "${ENABLED_REPOS[@]}"; do
+    echo "Disabling repository: $r"
+    dnf5 -y config-manager setopt "${r}.enabled=0"
+    sed -i 's/^enabled\s*=.*/enabled=0/' "/etc/yum.repos.d/${r}.repo"
+done
+ENABLED_REPOS=()
+
+qualified_kernel="$(rpm -q kernel-core --qf '%{evr}.%{arch}\n' | head -n1)"
+if [[ -z "$qualified_kernel" ]]; then
+    echo "ERROR: could not determine installed kernel-core version" >&2
+    exit 1
+fi
+
+echo "Building VirtualBox kernel modules for ${qualified_kernel}..."
+akmods --force --kernels "$qualified_kernel" --kmod VirtualBox
+depmod -a "$qualified_kernel"
+
+if ! find "/usr/lib/modules/${qualified_kernel}" -name 'vboxdrv.ko*' -print -quit | grep -q .; then
+    echo "ERROR: vboxdrv kernel module missing after akmods build for ${qualified_kernel}" >&2
+    exit 1
+fi

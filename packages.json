@@ -30,6 +30,7 @@
       "direnv",
       "distrobox",
       "duf",
+      "edk2-ovmf",
       "enchant2-devel",
       "f3",
       "fail2ban",
@@ -63,8 +64,13 @@
       "libeis-devel",
       "libinput-utils",
       "libuuid-devel",
+      "libvirt-daemon",
+      "libvirt-daemon-config-network",
+      "libvirt-daemon-config-nwfilter",
+      "libvirt-daemon-kvm",
       "libxcrypt-compat",
       "lm_sensors",
+      "ls-iommu",
       "lsb_release",
       "lshw",
       "lzip",
@@ -114,7 +120,10 @@
       "udiskie",
       "uld",
       "unrar",
+      "virt-install",
+      "virt-manager",
       "virtiofsd",
+      "virtualbox-guest-additions",
       "vulkan-low-latency-layer",
       "vulkan-tools",
       "wayland-protocols-devel",
@@ -403,6 +412,19 @@
     ],
     "external_repos": [
       {
+        "id": "antigravity",
+        "name": "Antigravity Packages Repository",
+        "baseurl": "https://rpm.x3m.industries/rpm/",
+        "gpgkey": "https://rpm.x3m.industries/rpm/RPM-GPG-KEY-antigravity",
+        "gpg_fingerprints": [
+          "E83A23BC57FE6953E4B5F4657A48CA4D7E7B6601"
+        ],
+        "packages": [
+          "antigravity",
+          "antigravity-ide"
+        ]
+      },
+      {
         "id": "brave-browser",
         "name": "Brave Browser",
         "baseurl": "https://brave-browser-rpm-release.s3.brave.com/$basearch",
@@ -472,6 +494,30 @@
     "copr": "scottames/ghostty",
     "repo_id": "copr:copr.fedorainfracloud.org:scottames:ghostty",
     "package": "ghostty"
+  },
+  "virtualbox": {
+    "description": "VirtualBox host hypervisor and kernel modules from RPM Fusion Free",
+    "repos": [
+      {
+        "id": "rpmfusion-free",
+        "name": "RPM Fusion for Fedora $releasever - Free",
+        "baseurl": "https://download1.rpmfusion.org/free/fedora/releases/$releasever/Everything/$basearch/os/"
+      },
+      {
+        "id": "rpmfusion-free-updates",
+        "name": "RPM Fusion for Fedora $releasever - Free - Updates",
+        "baseurl": "https://download1.rpmfusion.org/free/fedora/updates/$releasever/$basearch/"
+      }
+    ],
+    "gpgkey": "https://rpmfusion.org/keys?action=AttachFile&do=get&target=RPM-GPG-KEY-rpmfusion-free-fedora-2020",
+    "gpg_fingerprints": [
+      "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+    ],
+    "packages": [
+      "VirtualBox",
+      "VirtualBox-server",
+      "akmod-VirtualBox"
+    ]
   },
   "texlive": {
     "description": "TeX Live medium scheme from Fedora",
